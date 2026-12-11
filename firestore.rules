@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'plan', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'company', 'plan', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('company' in data) || (data.company is string && data.company.size() <= 100))
+        && data.plan in ['free', 'plus', 'team', 'enterprise']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgentSession(data, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'ownerId', 'title', 'agentType', 'systemPrompt',
+          'connectedIntegrations', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'ownerId', 'title', 'agentType', 'systemPrompt',
+          'connectedIntegrations', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId) && data.sessionId == sessionId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.agentType in ['support', 'sales', 'it-helpdesk', 'custom']
+        && data.systemPrompt is string && data.systemPrompt.size() <= 2000
+        && data.connectedIntegrations is list && data.connectedIntegrations.size() <= 10
+        && (data.connectedIntegrations.size() == 0 || data.connectedIntegrations[0] is string)
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, messageId) {
+      return data.keys().hasAll(['messageId', 'ownerId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['messageId', 'ownerId', 'role', 'content', 'workflowStep', 'createdAt'])
+        && isValidId(data.messageId) && data.messageId == messageId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && (!('workflowStep' in data) || (data.workflowStep is string && data.workflowStep.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactSubmission(data, submissionId) {
+      return data.keys().hasAll([
+          'submissionId', 'ownerId', 'fullName', 'workEmail', 'company',
+          'monthlyVolume', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId', 'ownerId', 'fullName', 'workEmail', 'company',
+          'monthlyVolume', 'message', 'createdAt'
+        ])
+        && isValidId(data.submissionId) && data.submissionId == submissionId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.workEmail is string && data.workEmail.size() >= 3 && data.workEmail.size() <= 254
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 120
+        && data.monthlyVolume is string && data.monthlyVolume.size() >= 1 && data.monthlyVolume.size() <= 60
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'company', 'plan', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /conversations/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(sessionId)
+        && isVerifiedUser()
+        && isValidAgentSession(incoming(), sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidAgentSession(incoming(), sessionId)
+        && incoming().sessionId == existing().sessionId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'systemPrompt', 'connectedIntegrations', 'messageCount', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(sessionId) && isValidId(messageId) && isSignedIn()
+          && exists(/databases/$(database)/documents/conversations/$(sessionId))
+          && get(/databases/$(database)/documents/conversations/$(sessionId)).data.ownerId == request.auth.uid;
+        allow list: if isValidId(sessionId) && isSignedIn()
+          && resource.data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/conversations/$(sessionId))
+          && get(/databases/$(database)/documents/conversations/$(sessionId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(sessionId) && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidChatMessage(incoming(), messageId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(sessionId))
+          && get(/databases/$(database)/documents/conversations/$(sessionId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(sessionId) && isValidId(messageId)
+          && isVerifiedUser()
+          && exists(/databases/$(database)/documents/conversations/$(sessionId))
+          && get(/databases/$(database)/documents/conversations/$(sessionId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /contactSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidContactSubmission(incoming(), submissionId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

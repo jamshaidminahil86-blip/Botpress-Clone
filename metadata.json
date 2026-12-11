@@ -1,0 +1,8 @@
+{
+  "name": "Botpress — The Complete AI Agent Platform",
+  "description": "Build, deploy, and scale autonomous AI agents with visual workflows, knowledge bases, omnichannel integrations, and AI-native helpdesk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
