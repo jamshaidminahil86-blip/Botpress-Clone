@@ -36,9 +36,10 @@ export function ignoreReason(
   const key = event.issue?.key ?? '';
   if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return 'no valid issue key';
 
-  // The bot's own comments and transitions fire webhooks too. Never react to them.
+  // No loop risk when the agent shares a person's account: only a new assignment
+  // triggers, and the agent never creates or assigns issues.
   const actor = event.user?.accountId;
-  if (!actor || actor === botAccountId) return 'event caused by the bot or unknown actor';
+  if (!actor) return 'unknown actor';
   if (allowedActors.length && !allowedActors.includes(actor)) return 'actor is not allowed';
 
   const project = key.slice(0, key.lastIndexOf('-'));

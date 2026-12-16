@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { ignoreReason, isValidSignature, POST } from '../../api/webhooks/jira.ts';
 import type { Message } from '../src/llm.ts';
 import { compact } from '../src/loop.ts';
-import { runAgent } from '../src/main.ts';
+import { describeTask, runAgent } from '../src/main.ts';
 import { exec, resolveInRepo } from '../src/sandbox.ts';
 
 const BOT = 'bot-1';
@@ -24,7 +24,8 @@ test('webhook filter only accepts a fresh assignment to the bot', () => {
   const check = (event: object) => ignoreReason(event, BOT, ['BOT'], []);
   assert.equal(check(assigned()), null);
   assert.equal(check(assigned({ webhookEvent: 'jira:issue_created', changelog: undefined })), null);
-  assert.ok(check(assigned({ user: { accountId: BOT } })), 'bot events must not loop');
+  assert.equal(check(assigned({ user: { accountId: BOT } })), null, 'assigning to yourself works');
+  assert.ok(check(assigned({ user: { accountId: BOT }, changelog: { items: [] } })), 'comments must not loop');
   assert.ok(check(assigned({ changelog: { items: [{ field: 'status', to: '3' }] } })));
   assert.ok(check(assigned({ issue: { key: 'OTHER-1', fields: { assignee: { accountId: BOT } } } })));
 });
@@ -65,6 +66,18 @@ test('file tools stay inside the repository and away from protected files', asyn
   }
   await resolveInRepo(root, 'src/App.tsx', 'write');
   await resolveInRepo(root, '.env.example', 'read');
+});
+
+test('the agent skips its own comments but keeps yours', () => {
+  const task = describeTask({
+    key: 'BOT-1', url: '', summary: '', description: '', issueType: 'Task', priority: 'None', assigneeId: BOT, attachments: [],
+    comments: [
+      { author: 'Me', authorId: BOT, body: '[AI agent]\nPicked up' },
+      { author: 'Me', authorId: BOT, body: 'Use the blue button' },
+    ],
+  }, 5_000);
+  assert.match(task, /blue button/);
+  assert.doesNotMatch(task, /Picked up/);
 });
 
 test('compaction elides old tool output but keeps the pairing', () => {

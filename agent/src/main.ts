@@ -3,15 +3,15 @@ import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, redact } from './config.ts';
 import { GitRepo } from './git.ts';
-import { JiraClient, type Block, type Ticket } from './jira.ts';
+import { AGENT_MARK, JiraClient, type Block, type Ticket } from './jira.ts';
 import { createGroq } from './llm.ts';
 import { runLoop } from './loop.ts';
 import { type CheckResult, runChecks } from './sandbox.ts';
 import { createToolbox, type Outcome } from './tools.ts';
 
-export function describeTask(ticket: Ticket, botId: string, maxChars: number): string {
+export function describeTask(ticket: Ticket, maxChars: number): string {
   const comments = ticket.comments
-    .filter((c) => c.authorId !== botId)
+    .filter((c) => !c.body.startsWith(AGENT_MARK))
     .slice(-8)
     .map((c) => `- ${c.author}: ${c.body.slice(0, 1_000)}`);
   const attachments = ticket.attachments.map((a) => `--- ${a.filename} ---\n${a.content}`);
@@ -85,7 +85,7 @@ export async function runAgent(
     const outcome = await runLoop(
       createGroq(config.llm),
       toolbox,
-      describeTask(ticket, botId, Math.floor(config.limits.contextCharBudget / 3)),
+      describeTask(ticket, Math.floor(config.limits.contextCharBudget / 3)),
       { ...config.limits, deadline: Date.now() + config.limits.maxMinutes * 60_000 },
     );
     if (outcome.status === 'blocked') return await reportBlocked(outcome.reason, outcome.log);

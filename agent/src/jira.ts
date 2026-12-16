@@ -27,6 +27,9 @@ interface AdfNode {
   content?: AdfNode[];
 }
 
+/** Starts every comment the agent writes, so they can be told apart from a person's. */
+export const AGENT_MARK = '[AI agent]';
+
 export type Block = { text: string } | { code: string } | { link: string; label: string };
 
 const BLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock', 'listItem', 'blockquote', 'tableRow']);
@@ -126,7 +129,7 @@ export class JiraClient {
   async comment(key: string, blocks: Block[]): Promise<void> {
     await this.request(`/rest/api/3/issue/${encodeURIComponent(key)}/comment`, {
       method: 'POST',
-      body: JSON.stringify({ body: toAdf(blocks) }),
+      body: JSON.stringify({ body: toAdf([{ text: AGENT_MARK }, ...blocks]) }),
     });
   }
 

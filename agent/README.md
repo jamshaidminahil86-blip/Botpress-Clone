@@ -42,6 +42,8 @@ All variables are listed in [.env.example](.env.example).
 
 ### Jira Cloud (needs a Jira admin)
 
+**Using your own account instead of a bot user:** skip step 1 and do steps 2 and 3 as yourself. Every ticket assigned to you in the listed projects then starts the agent, and its comments appear under your name, marked `[AI agent]`. Set `JIRA_ALLOWED_ACTOR_IDS` to your own account ID.
+
 1. **Bot user.** Invite a new account such as "AI Agent" (it takes a user seat). Add it to the project with permission to browse, be assigned, comment and transition issues.
 2. **API token.** Signed in as the bot, open <https://id.atlassian.com/manage-profile/security/api-tokens> and create a token. Note its expiry date.
 3. **Account ID.** Still as the bot, open `https://YOUR-SITE.atlassian.net/rest/api/3/myself` and copy `accountId`.
@@ -88,7 +90,7 @@ Run the agent's own tests with `npx tsx --test agent/tests/agent.test.ts`.
 | Risk | Control |
 |---|---|
 | Forged webhooks | HMAC-SHA256 over the raw body, constant-time comparison |
-| Infinite loops | Only a change of assignee to the bot triggers; the bot's own events are dropped |
+| Infinite loops | Only a new assignment triggers, and the agent never creates or assigns tickets |
 | Runaway cost | Daily run cap, one run per ticket, iteration, token and time limits |
 | Prompt injection from ticket text | Limited tools, no shell, protected files, human review of every PR |
 | Generated code stealing secrets | Checks run in a container with no network or environment variables |
