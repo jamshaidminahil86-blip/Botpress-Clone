@@ -72,8 +72,8 @@ export function Navbar() {
         ref={navRef}
         className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
           isTransparent
-            ? 'bg-transparent text-[#090909]'
-            : 'bg-[#f1f0ea]/75 text-[#090909] backdrop-blur-md border-b border-[#dad6ce]/70'
+            ? 'bg-sky-300 text-[#090909]'
+            : 'bg-sky-300 text-[#090909] backdrop-blur-md border-b border-[#dad6ce]/70'
         }`}
       >
         <div className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-6">
