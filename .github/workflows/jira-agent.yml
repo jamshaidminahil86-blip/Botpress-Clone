@@ -1,0 +1,63 @@
+name: Jira AI agent
+run-name: "Jira agent: ${{ inputs.issue_key }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_key:
+        description: Jira issue key, e.g. BOT-12
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One run per ticket at a time.
+concurrency:
+  group: jira-agent-${{ inputs.issue_key }}
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ISSUE_KEY: ${{ inputs.issue_key }}
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_API_BASE: ${{ vars.JIRA_API_BASE }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_STATUS_IN_PROGRESS: ${{ vars.JIRA_STATUS_IN_PROGRESS }}
+      JIRA_STATUS_IN_REVIEW: ${{ vars.JIRA_STATUS_IN_REVIEW }}
+      JIRA_STATUS_BLOCKED: ${{ vars.JIRA_STATUS_BLOCKED }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts
+      - run: docker pull node:26-bookworm-slim
+
+      - name: Run agent
+        run: node_modules/.bin/tsx agent/src/main.ts
+        env:
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_BASE_BRANCH: ${{ github.ref_name }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          MAX_ITERATIONS: ${{ vars.MAX_ITERATIONS }}
+          MAX_TOTAL_TOKENS: ${{ vars.MAX_TOTAL_TOKENS }}
+          CONTEXT_CHAR_BUDGET: ${{ vars.CONTEXT_CHAR_BUDGET }}
+          MAX_COMPLETION_TOKENS: ${{ vars.MAX_COMPLETION_TOKENS }}
+          REPORTED_MARKER: ${{ runner.temp }}/jira-reported
+
+      - name: Report a crashed run to Jira
+        if: failure() || cancelled()
+        run: node_modules/.bin/tsx agent/src/report-failure.ts
+        env:
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          REPORTED_MARKER: ${{ runner.temp }}/jira-reported
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
