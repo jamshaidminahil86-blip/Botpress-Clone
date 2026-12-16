@@ -122,6 +122,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await runAgent(process.env);
     console.log(`Finished: ${result.status}`);
+    if (result.status === 'skipped') console.log(`::warning::Nothing was done: ${result.reason}`);
     // Tells the workflow's failure step that the ticket already has a report.
     if (process.env.REPORTED_MARKER) await writeFile(process.env.REPORTED_MARKER, result.status);
     if (result.status === 'blocked') process.exitCode = 1;
